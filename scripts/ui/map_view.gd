@@ -17,6 +17,7 @@ var off := Vector2.ZERO
 var _fit := 1.0
 var _tex := {}
 var _tocchi := {}              # indice -> posizione
+var tocco := ToccoMappa.new()  # gesti con le dita (modulo comune della ludoteca)
 var _pinch_d := 0.0
 var _pinch_c := Vector2.ZERO
 var _press_pos := Vector2.ZERO
@@ -278,44 +279,19 @@ func _gui_input(ev: InputEvent) -> void:
 				_hover = h
 				info.emit(descrivi(h))
 				queue_redraw()
-	elif ev is InputEventScreenTouch:
-		var st := ev as InputEventScreenTouch
-		if st.pressed:
-			_tocchi[st.index] = st.position
-			if _tocchi.size() == 1:
-				_press_pos = st.position
-				_press_t = Time.get_ticks_msec()
-				_trascina = false
-			elif _tocchi.size() == 2:
-				_trascina = true
-				var v: Array = _tocchi.values()
-				_pinch_d = (v[0] as Vector2).distance_to(v[1])
-				_pinch_c = ((v[0] as Vector2) + (v[1] as Vector2)) / 2
-		else:
-			if _tocchi.size() == 1 and not _trascina and st.position.distance_to(_press_pos) < 14:
-				_clic(st.position)
-			_tocchi.erase(st.index)
-			if _tocchi.size() == 1:
-				_trascina = true
-		accept_event()
-	elif ev is InputEventScreenDrag:
-		var sd := ev as InputEventScreenDrag
-		_tocchi[sd.index] = sd.position
-		if _tocchi.size() == 1:
-			if _trascina or sd.position.distance_to(_press_pos) > 12:
-				_trascina = true
-				off += sd.relative
-				_limita()
-				queue_redraw()
-		elif _tocchi.size() >= 2:
-			var v: Array = _tocchi.values()
-			var d := (v[0] as Vector2).distance_to(v[1])
-			var c := ((v[0] as Vector2) + (v[1] as Vector2)) / 2
-			if _pinch_d > 0:
-				off += c - _pinch_c
-				_zooma(d / _pinch_d, c)
-			_pinch_d = d
-			_pinch_c = c
+	elif ev is InputEventScreenTouch or ev is InputEventScreenDrag:
+		# dita: un dito sposta, due dita pizzicano (zoom); dopo un pizzico il dito rimasto
+		# non sposta la mappa finché non si alzano tutte le dita
+		var g := tocco.evento(ev)
+		if g["clic"]:
+			_clic(g["centro"])
+		var sp: Vector2 = g["sposta"]
+		if sp != Vector2.ZERO:
+			off += sp
+			_limita()
+			queue_redraw()
+		if not is_equal_approx(g["zoom"], 1.0):
+			_zooma(g["zoom"], g["centro"])
 		accept_event()
 	elif ev is InputEventMagnifyGesture:
 		var mg := ev as InputEventMagnifyGesture

@@ -35,6 +35,7 @@ var pitch := deg_to_rad(58.0)
 var dist := 19.0
 
 var _tocchi := {}
+var tocco := ToccoMappa.new()   # gesti con le dita (modulo comune della ludoteca)
 var _press_pos := Vector2.ZERO
 var _trascina := false
 var _ruota := false
@@ -356,46 +357,20 @@ func _gui_input(ev: InputEvent) -> void:
 				_sposta(mm.position - mm.relative, mm.position)
 		else:
 			_aggiorna_hover(mm.position)
-	elif ev is InputEventScreenTouch:
-		var st := ev as InputEventScreenTouch
-		if st.pressed:
-			_tocchi[st.index] = st.position
-			if _tocchi.size() == 1:
-				_press_pos = st.position
-				_trascina = false
-			elif _tocchi.size() == 2:
-				_trascina = true
-				_inizia_pinch()
-		else:
-			if _tocchi.size() == 1 and not _trascina and st.position.distance_to(_press_pos) < 14:
-				_clic(st.position)
-			_tocchi.erase(st.index)
-			if _tocchi.size() == 1:
-				_trascina = true
-		accept_event()
-	elif ev is InputEventScreenDrag:
-		var sd := ev as InputEventScreenDrag
-		var prima: Vector2 = _tocchi.get(sd.index, sd.position)
-		_tocchi[sd.index] = sd.position
-		if _tocchi.size() == 1:
-			if _trascina or sd.position.distance_to(_press_pos) > 12:
-				_trascina = true
-				_sposta(prima, sd.position)
-		elif _tocchi.size() >= 2:
-			var v: Array = _tocchi.values()
-			var a: Vector2 = v[0]
-			var b: Vector2 = v[1]
-			var d := a.distance_to(b)
-			var ang := (b - a).angle()
-			var c := (a + b) / 2
-			if _pinch_d > 0:
-				_zooma(d / _pinch_d)
-				yaw += wrapf(ang - _pinch_a, -PI, PI)
-				pitch += (c.y - _pinch_c.y) * 0.006
-				_camera()
-			_pinch_d = d
-			_pinch_a = ang
-			_pinch_c = c
+	elif ev is InputEventScreenTouch or ev is InputEventScreenDrag:
+		# dita: un dito sposta, due dita pizzicano (zoom), girano la vista nello stesso verso delle
+		# dita e, salendo o scendendo insieme, la inclinano; dopo un gesto a due dita il dito
+		# rimasto non sposta la mappa finché non si alzano tutte le dita
+		var g := tocco.evento(ev)
+		if g["clic"]:
+			_clic(g["centro"])
+		dist /= g["zoom"]
+		yaw += g["ruota"]                 # la mappa gira come le dita
+		pitch += g["inclina"] * 0.004     # due dita che salgono: vista più radente
+		_camera()
+		var sp: Vector2 = g["sposta"]
+		if sp != Vector2.ZERO:
+			_sposta(g["centro"] - sp, g["centro"])
 		accept_event()
 	elif ev is InputEventMagnifyGesture:
 		_zooma((ev as InputEventMagnifyGesture).factor)
